@@ -3,11 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { api, type Status, type Topic } from '../api'
 import { useLang } from '../i18n'
 import { isLink } from '../store'
-import { Legend, LoadState, Mastery, Spread, countBy, errorText, percent, useDialog, useLoad } from '../ui'
+import { LoadState, Mastery, Spread, countBy, errorText, percent, useDialog, useLoad, useUpright } from '../ui'
 
-const MARK = ['', <CheckIcon key="1" size={14} weight="bold" />, '1', '2']
+/** The colour says which status it is; the name is in every label. */
+const mark = (s: Status) => <span className={`mark m${s}`}>{s > 0 && <CheckIcon size={14} weight="bold" />}</span>
 
-/** Left page: the book's contents. Right page: the chosen topic, or a summary of the book. */
+const savedMode = () => { const n = Number(localStorage.getItem('markAs')); return (n === 2 || n === 3 ? n : 1) as Status }
+
+/** The book's contents, a summary of it, and the chosen topic. */
 export default function BookDetail({ id, onBack }: { id: number; onBack: () => void }) {
   const { t } = useLang()
   const dialog = useDialog()
@@ -15,6 +18,8 @@ export default function BookDetail({ id, onBack }: { id: number; onBack: () => v
   const [topicId, setTopicId] = useState<number | null>(null)
   const [editing, setEditing] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [mode, setMode] = useState(savedMode) // what a tap on a topic marks it as; kept until another is chosen
+  const upright = useUpright()
 
   const run = async (p: Promise<unknown>) => {
     setErr(null)
@@ -39,8 +44,26 @@ export default function BookDetail({ id, onBack }: { id: number; onBack: () => v
     if (await dialog.confirm(`${t.delete}: ${book.title}?`)) api.deleteBook(book.id).then(onBack, e => setErr(errorText(e)))
   }
 
+  const choose = (s: Status) => { setMode(s); try { localStorage.setItem('markAs', String(s)) } catch { /* only kept until the app closes */ } }
+  const picker = all.length > 0 && !editing && (
+    <div className="mark-as" role="group" aria-label={t.markHint}>
+      <small>{t.markHint}</small>
+      <div>
+        {([1, 2, 3] as Status[]).map(s => (
+          <button key={s} className={`m${s}`} aria-pressed={mode === s} onClick={() => choose(s)}>
+            {mark(s)}{labels[s]}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+
   const left = (
     <>
+      <div className="row">
+        <span className="muted">{t.topicsN(all.length)}</span>
+        <button className="text-btn" aria-pressed={editing} onClick={() => { setEditing(!editing); setTopicId(null) }}>{editing ? t.done : t.edit}</button>
+      </div>
       {err && <p className="late" role="alert">{err}</p>}
       {book.chapters.map((ch, ci) => (
         <section key={ch.id} className="chapter">
@@ -55,12 +78,14 @@ export default function BookDetail({ id, onBack }: { id: number; onBack: () => v
           </div>
           <ul className="toc">
             {ch.topics.map(tp => (
-              <li key={tp.id}>
-                <button className={`toc-row ${tp.id === topicId ? 'on' : ''}`} aria-pressed={tp.id === topicId} onClick={() => setTopicId(tp.id)} aria-label={`${tp.title}: ${labels[tp.status]}`}>
-                  <span>{tp.title}</span>
-                  {tp.notes && <NotePencilIcon size={15} className="muted" />}
-                  <i className="dots" />
-                  <span className={`mark m${tp.status}`}>{MARK[tp.status]}</span>
+              <li key={tp.id} className={tp.id === topicId ? 'on' : ''}>
+                <button className="toc-row" aria-label={`${tp.title}: ${labels[tp.status]}`} aria-pressed={editing ? undefined : tp.status === mode}
+                  onClick={() => (editing ? setTopicId(tp.id) : run(api.tick(tp.id, mode)))}>
+                  {mark(tp.status)}
+                  <span className="grow">{tp.title}</span>
+                </button>
+                <button className={`icon-btn note-btn ${tp.notes || tp.link ? 'has-note' : ''}`} aria-label={`${t.notes}: ${tp.title}`} onClick={() => setTopicId(tp.id)}>
+                  <NotePencilIcon size={20} weight={tp.notes || tp.link ? 'fill' : 'regular'} />
                 </button>
               </li>
             ))}
@@ -85,24 +110,19 @@ export default function BookDetail({ id, onBack }: { id: number; onBack: () => v
       onStatus={s => run(api.setStatus(topic.id, s))}
       onSave={d => run(api.updateTopic(topic.id, d))}
       onDelete={async confirmed => { if (await dialog.confirm(`${t.delete}: ${topic.title}?`)) { confirmed(); if (await run(api.deleteTopic(topic.id))) setTopicId(null) } }} />
-  ) : (
-    <div className="stack">
-      <Legend counts={counts} />
-      {all.length > 0 && <p>{t.pickTopic}</p>}
-    </div>
-  )
+  ) : null
 
-  const rightHead = !topic && (
+  const top = !topic && (
     <>
-      <p className="figure"><strong>{percent(all.length - counts[0], all.length)}%</strong> {t.studied}</p>
+      <p className="figure"><strong>{percent(all.length - counts[0], all.length)}%</strong> {t.studied}<span className="todo">{t.s0} <b>{counts[0]}</b></span></p>
       <Mastery counts={counts} />
+      {upright && picker}
     </>
   )
 
   return (
-    <Spread sheet={!!topic} left={left} rightHead={rightHead} right={right}
-      title={<>{back}<span>{book.title}</span></>}
-      aside={<button className="text-btn" aria-pressed={editing} onClick={() => { setEditing(!editing); setTopicId(null) }}>{editing ? t.done : t.edit}</button>} />
+    <Spread sheet={!!topic} sheetOnly left={left} top={top} bar={!upright && picker} right={right}
+      title={<>{back}<span>{book.title}</span></>} />
   )
 }
 
@@ -145,7 +165,7 @@ function TopicPanel({ topic, labels, onClose, onStatus, onSave, onDelete }: {
       <div className="status-grid" role="radiogroup" aria-label={topic.title}>
         {labels.map((l, i) => (
           <button key={i} type="button" role="radio" aria-checked={topic.status === i} className={topic.status === i ? 'on' : ''} onClick={async () => { if (await onStatus(i as Status)) setSaved(true) }}>
-            <span className={`mark m${i}`}>{MARK[i]}</span>{l}
+            {mark(i as Status)}{l}
           </button>
         ))}
       </div>

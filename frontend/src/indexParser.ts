@@ -11,7 +11,7 @@ const SUB_NUMBER = new RegExp(`^${D}{1,3}\\s*[.)]\\s*${D}{1,3}([.)]\\s*${D}{1,3}
 const TOP_NUMBER = new RegExp(`^${D}{1,3}\\s*[.):]?\\s+`)
 const ROMAN = /^[IVXLC]{1,6}\s*[.):]\s+/
 const BULLET = /^([-•*·▪◦●►✓]|\(?[a-zA-Z]\))\s*/
-const EDGE_PUNCTUATION = /^[\s:.\-–|,]+|[\s:.\-–|,]+$/g
+const EDGE_PUNCTUATION = /^[^\p{L}\p{N}(["'“‘]+|[\s:.\-–—|,]+$/gu
 
 const SKIP = new Set([
   'contents', 'content', 'table of contents', 'index', 'page', 'page no', 'page no.', 'pages', 'chapter', 'chapters', 'topics',

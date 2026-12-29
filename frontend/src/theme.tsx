@@ -9,7 +9,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#14171d' : '#c9c8c6')
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#1b1f27' : '#ffffff')
   }, [dark])
 
   const toggle = () => {

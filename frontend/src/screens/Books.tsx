@@ -1,3 +1,4 @@
+import { PlusIcon } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { api } from '../api'
 import { useLang } from '../i18n'
@@ -42,9 +43,10 @@ export default function Books({ adding, setAdding, onOpen }: { adding: boolean; 
         </ul>
       )}
       {err && <p className="late" role="alert">{err}</p>}
+      {data && <button className="btn primary add-book" onClick={() => setAdding(true)}><PlusIcon size={20} weight="bold" />{t.addBook}</button>}
     </>
   )
 
-  return <Spread title={t.tabBooks} sheet={adding} left={left}
+  return <Spread title={t.tabBooks} sheet={adding} sheetOnly left={left}
     right={<AddBook onStart={() => setAdding(true)} onDone={onOpen} onCancel={() => setAdding(false)} />} />
 }

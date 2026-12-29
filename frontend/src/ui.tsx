@@ -40,26 +40,31 @@ function mediaHook(query: string) {
   return () => useSyncExternalStore(subscribe, () => media.matches)
 }
 export const usePhone = mediaHook('(max-width: 860px)')
-/** An upright phone, with room above the open book. The same query is in index.css. */
-export const useUpright = mediaHook('(max-width: 860px) and (max-aspect-ratio: 5/8) and (min-height: 600px)')
+/** A phone held upright, where the summary stays in view (see Spread). */
+export const useUpright = mediaHook('(max-width: 860px) and (min-height: 480px)')
 
-/** Two facing pages, both always in view: paper on the left, the coloured page on the right.
-    On a phone a page is narrow, so a form that needs room (`sheet`) is one wide page over both.
-    The heads of both pages stay put, only what is below them scrolls. */
-export function Spread({ title, aside, left, rightHead, right, sheet }: {
-  title: ReactNode; aside?: ReactNode; left: ReactNode; rightHead?: ReactNode; right: ReactNode; sheet?: boolean
+/** One screen: a fixed header, and below it the content in one scroll. `top` is the summary,
+    `left` the main list, `right` what belongs beside it. A wide window shows two columns; a phone
+    shows them one below the other in that order. With `sheetOnly`, a phone shows `right` only
+    while `sheet` is set, as a page of its own over the whole screen.
+    `bar`, and on an upright phone `top` too, stand outside the scroll: nothing can move them or
+    show through behind them. */
+export function Spread({ title, aside, bar, top, left, right, sheet, sheetOnly }: {
+  title: ReactNode; aside?: ReactNode; bar?: ReactNode; top?: ReactNode; left: ReactNode; right: ReactNode; sheet?: boolean; sheetOnly?: boolean
 }) {
   const covered = usePhone() && !!sheet
+  const upright = useUpright()
+  const summary = top && <section className="top" inert={covered}>{top}</section>
   return (
-    <div className={`spread ${sheet ? 'has-sheet' : ''}`}>
-      <section className="page left" inert={covered}>
-        <header className="page-head"><h1>{title}</h1><hr />{aside}</header>
-        <div className="page-body">{left}</div>
-      </section>
-      <section className={`page ${covered ? 'sheet' : 'right'}`}>
-        {rightHead && <header className="right-head">{rightHead}</header>}
-        <div className="page-body">{right}</div>
-      </section>
+    <div className={`screen ${sheet ? 'has-sheet' : ''}`}>
+      <header className="page-head" inert={covered}><h1>{title}</h1>{aside}</header>
+      {upright && summary}
+      {bar && <div className="bar" inert={covered}>{bar}</div>}
+      <div className="page-body">
+        {!upright && summary}
+        <div className="left" inert={covered}>{left}</div>
+        {right && <div className={`right ${covered ? 'sheet' : ''} ${sheetOnly ? 'sheet-page' : ''}`}>{right}</div>}
+      </div>
     </div>
   )
 }

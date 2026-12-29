@@ -3,7 +3,7 @@
 // line after line. The room, the desk and the notebook never move. Plain WebGL, no 3D library.
 
 /** The part of the picture to show: how much of it, and around which point (0 to 1). */
-export interface View { size: number; x: number; y: number; calm?: boolean }
+export interface View { size: number; x: number; y: number }
 
 export interface StudentScene {
   setDark: (dark: boolean) => void
@@ -162,13 +162,7 @@ export function createStudentScene(canvas: HTMLCanvasElement, pic: HTMLImageElem
     gl.drawArrays(gl.TRIANGLES, 0, 3)
   }
 
-  let drawn = 0
-  const loop = (now: number) => {
-    // behind the open book half the frames are enough, which spares the battery
-    // while the book is closed over it, only the first one, so that it is ready at once later
-    if ((!view.calm || now - drawn > 30) && (!drawn || !canvas.closest('.closed'))) { drawn = now; draw(now) }
-    frame = requestAnimationFrame(loop)
-  }
+  const loop = (now: number) => { draw(now); frame = requestAnimationFrame(loop) }
   const redraw = () => draw(performance.now())
 
   if (still) { redraw(); addEventListener('resize', redraw) } else {

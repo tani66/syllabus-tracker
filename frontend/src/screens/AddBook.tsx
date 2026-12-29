@@ -1,8 +1,8 @@
-import { ArrowLeftIcon, CameraIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
+import { ArrowLeftIcon, CameraIcon, ImagesIcon, PlusIcon, XIcon } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { api, type ParsedChapter } from '../api'
 import { useLang } from '../i18n'
-import { readIndexPhoto, type OcrLang } from '../ocr'
+import { readIndexPhoto } from '../ocr'
 import { errorText } from '../ui'
 
 type Step = 'details' | 'scan' | 'review'
@@ -14,13 +14,12 @@ function draft(): { title?: string; subject?: string; text?: string } {
   try { return JSON.parse(localStorage.getItem(DRAFT) ?? '{}') ?? {} } catch { return {} }
 }
 
-/** Adding a book happens on the right-hand page, in three short steps. */
+/** Adding a book, in three short steps. */
 export default function AddBook({ onStart, onDone, onCancel }: { onStart: () => void; onDone: (id: number) => void; onCancel: () => void }) {
-  const { t, lang } = useLang()
+  const { t } = useLang()
   const [step, setStep] = useState<Step>('details')
   const [title, setTitle] = useState(() => draft().title ?? '')
   const [subject, setSubject] = useState(() => draft().subject ?? '')
-  const [ocrLang, setOcrLang] = useState<OcrLang>(lang === 'hi' ? 'hin' : 'eng')
   const [text, setText] = useState(() => draft().text ?? '')
   const [progress, setProgress] = useState<number | null>(null)
   const [chapters, setChapters] = useState<ParsedChapter[]>([])
@@ -33,12 +32,17 @@ export default function AddBook({ onStart, onDone, onCancel }: { onStart: () => 
     } catch { /* no room: only the draft is lost */ }
   }, [title, subject, text])
 
-  async function onPhoto(file: File | undefined) {
-    if (!file) return
-    setErr(null); setProgress(0)
+  /** Reads the photos one after the other, in the order they were chosen. */
+  async function onPhotos(files: File[]) {
+    if (!files.length) return
+    setErr(null)
     try {
-      const out = await readIndexPhoto(file, ocrLang, setProgress)
-      setText(prev => (prev ? prev + '\n' : '') + out.trim())
+      for (const [i, file] of files.entries()) {
+        const show = (pct: number) => setProgress((i * 100 + pct) / files.length)
+        show(0)
+        const out = await readIndexPhoto(file, show)
+        setText(prev => (prev ? prev + '\n' : '') + out.trim())
+      }
     } catch (e) { setErr(errorText(e)) }
     finally { setProgress(null) }
   }
@@ -92,19 +96,21 @@ export default function AddBook({ onStart, onDone, onCancel }: { onStart: () => 
 
       {step === 'scan' && (
         <>
-          <div className="seg" role="radiogroup" aria-label={t.langLabel}>
-            {([['eng', t.langEng], ['hin', t.langHin], ['eng+hin', t.langBoth]] as [OcrLang, string][]).map(([v, l]) => (
-              <button key={v} type="button" role="radio" aria-checked={ocrLang === v} className={ocrLang === v ? 'on' : ''} onClick={() => setOcrLang(v)}>{l}</button>
-            ))}
-          </div>
           {progress === null ? (
-            <label className="drop">
-              <CameraIcon size={28} />
-              <strong>{text ? t.addAnotherPhoto : t.addPhoto}</strong>
+            <section className="stack tight">
+              <h2>{text ? t.addAnotherPhoto : t.addPhoto}</h2>
+              <div className="photo-ways">
+                <label className="drop camera"><CameraIcon size={28} /><strong>{t.takePhoto}</strong>
+                  <input type="file" accept="image/*" capture="environment" className="sr-only"
+                    onChange={e => { onPhotos([...e.target.files ?? []]); e.target.value = '' }} />
+                </label>
+                <label className="drop"><ImagesIcon size={28} /><strong>{t.uploadPhoto}</strong>
+                  <input type="file" accept="image/*" multiple className="sr-only"
+                    onChange={e => { onPhotos([...e.target.files ?? []]); e.target.value = '' }} />
+                </label>
+              </div>
               <small>{t.photoPrivacy}</small>
-              <input type="file" accept="image/*" capture="environment" className="sr-only"
-                onChange={e => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
-            </label>
+            </section>
           ) : (
             <div className="stack tight" aria-live="polite">
               <strong>{t.reading}</strong>

@@ -1,8 +1,6 @@
 // On-device OCR with Tesseract.js (free, Apache-2.0). The photo never leaves the phone.
 // Loaded lazily so the main app stays small on cheap phones.
 
-export type OcrLang = 'eng' | 'hin' | 'eng+hin'
-
 /** Shrink big camera photos: faster OCR and less memory on low-end phones. */
 async function downscale(file: File, maxSide = 1800): Promise<Blob> {
   const bmp = await createImageBitmap(file)
@@ -18,10 +16,11 @@ async function downscale(file: File, maxSide = 1800): Promise<Blob> {
   return new Promise(res => canvas.toBlob(b => res(b ?? file), 'image/jpeg', 0.9))
 }
 
-export async function readIndexPhoto(file: File, lang: OcrLang, onProgress: (pct: number) => void): Promise<string> {
+/** Reads English and Hindi together, so nobody has to say which one the page is in. */
+export async function readIndexPhoto(file: File, onProgress: (pct: number) => void): Promise<string> {
   const { createWorker } = await import('tesseract.js')
   const image = await downscale(file)
-  const worker = await createWorker(lang.split('+'), 1, {
+  const worker = await createWorker(['eng', 'hin'], 1, {
     logger: m => { if (m.status === 'recognizing text') onProgress(Math.round(m.progress * 100)) },
   })
   try {

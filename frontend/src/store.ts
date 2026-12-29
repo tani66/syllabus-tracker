@@ -4,7 +4,7 @@
 //  - localStorage holds a second copy. Whichever copy is newer wins, so if one is damaged or
 //    refused by the browser, the other one carries on.
 //  - A backup file (see Settings) is the way to another phone or browser.
-import type { Book, Chapter, Settings, Status, Topic } from './api'
+import type { Book, Chapter, Exam, Settings, Status, Topic } from './api'
 import { getDict } from './i18n'
 
 export interface Data {
@@ -23,7 +23,7 @@ export interface Data {
 const MIRROR = 'syllabus-data'
 const TOO_BIG = 'too big'
 const empty = (): Data => ({
-  app: 'syllabus-tracker', version: 1, savedAt: 0, nextId: 1, books: [], settings: { examDate: null, revisionBufferDays: 0 },
+  app: 'syllabus-tracker', version: 1, savedAt: 0, nextId: 1, books: [], settings: { exams: [], examDate: null, revisionBufferDays: 0 },
   activity: {}, lastBackup: null, startedAt: Date.now(), importedFrom: null,
 })
 
@@ -35,6 +35,13 @@ export const clean = (v: unknown, max: number) => (typeof v === 'string' ? v.tri
 const day = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) ? v : null)
 const stamp = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null)
 export const isLink = (s: string) => { try { return /^https?:$/.test(new URL(s).protocol) } catch { return false } }
+
+/** Earlier versions knew a single exam date without a name: it becomes the first exam. */
+const firstExam = (date: string | null | undefined): Exam[] => (date ? [{ id: 0, name: '', date }] : [])
+function upgrade(d: Data | undefined): Data | null {
+  if (d) d.settings.exams ??= firstExam(d.settings.examDate)
+  return d ?? null
+}
 
 /** Reads anything into valid data, or throws when it is not a Syllabus Tracker file. */
 export function readData(raw: unknown): Data {
@@ -63,6 +70,15 @@ export function readData(raw: unknown): Data {
   const chapter = (c: Record<string, unknown>): Chapter => ({ id: id(c.id), title: clean(c.title, 300), topics: list(c.topics).map(topic) })
   const books = list(raw.books).map((b): Book => ({ id: id(b.id), title: clean(b.title, 200) || '?', subject: clean(b.subject, 100), chapters: list(b.chapters).map(chapter) }))
   const settings = isObject(raw.settings) ? raw.settings : {}
+  const examIds = new Set<number>()
+  const exams = Array.isArray(settings.exams) ? list(settings.exams).flatMap((e): Exam[] => {
+    const date = day(e.date)
+    if (!date) return []
+    const eid = Number.isSafeInteger(e.id) && (e.id as number) >= 0 && !examIds.has(e.id as number) ? (e.id as number) : ++top
+    examIds.add(eid)
+    top = Math.max(top, eid)
+    return [{ id: eid, name: clean(e.name, 100), date }]
+  }) : firstExam(day(settings.examDate))
   const activity: Data['activity'] = {}
   if (isObject(raw.activity)) for (const [k, v] of Object.entries(raw.activity)) {
     if (day(k) && Array.isArray(v)) activity[k] = [...new Set(v.filter(Number.isSafeInteger))]
@@ -70,7 +86,7 @@ export function readData(raw: unknown): Data {
   return {
     app: 'syllabus-tracker', version: 1, savedAt: stamp(raw.savedAt) ?? 1, books, activity,
     nextId: Math.max(top + 1, stamp(raw.nextId) ?? 1),
-    settings: { examDate: day(settings.examDate), revisionBufferDays: Math.min(365, Math.max(0, Math.round(Number(settings.revisionBufferDays)) || 0)) },
+    settings: { exams, examDate: day(settings.examDate), revisionBufferDays: Math.min(365, Math.max(0, Math.round(Number(settings.revisionBufferDays)) || 0)) },
     lastBackup: stamp(raw.lastBackup), startedAt: stamp(raw.startedAt) ?? Date.now(),
     importedFrom: typeof raw.importedFrom === 'string' ? raw.importedFrom : null,
   }
@@ -117,7 +133,7 @@ async function access<T>(change: (d: Data) => T, write: boolean): Promise<T> {
     const box = tx.objectStore('data'), get = box.get('main')
     get.onsuccess = () => {
       try {
-        const d = newer((get.result as Data | undefined) ?? null, readMirror()) ?? empty()
+        const d = newer(upgrade(get.result as Data | undefined), readMirror()) ?? empty()
         result = change(d)
         if (write) { saved = next(d); box.put(saved, 'main') }
       } catch (e) { failed = e; tx.abort() }
@@ -158,7 +174,7 @@ async function importFromServer() {
     d.books.push(...old.books)
     d.nextId = old.nextId + shift
     for (const [k, ids] of Object.entries(old.activity)) d.activity[k] = [...(d.activity[k] ?? []), ...ids.map(i => i + shift)]
-    if (!d.settings.examDate) d.settings = old.settings
+    if (!d.settings.exams.length) d.settings = old.settings
     d.importedFrom = uid
   }, true)
 }

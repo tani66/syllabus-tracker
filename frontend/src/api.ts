@@ -2,7 +2,7 @@
 import { today } from './day'
 import { getDict } from './i18n'
 import { parseIndex } from './indexParser'
-import { buildPlan, dueRevisions, subjectProgress } from './planner'
+import { buildPlan, dueRevisions, nextExam, subjectProgress } from './planner'
 import { change, clean, isLink, keepSafe, read, type Data } from './store'
 
 export { today }
@@ -17,10 +17,14 @@ export interface Topic {
 export interface Chapter { id: number; title: string; topics: Topic[] }
 export interface Book { id: number; title: string; subject: string; chapters: Chapter[] }
 export interface ParsedChapter { title: string; topics: string[] }
-export interface Settings { examDate: string | null; revisionBufferDays: number }
+export interface Exam { id: number; name: string; date: string }
+/** `examDate` is the exam the plan works towards, for copies of the app from before there were several. */
+export interface Settings { exams: Exam[]; examDate: string | null; revisionBufferDays: number }
 export interface PlanTopic { id: number; title: string; chapter: string; book: string; subject: string; status: Status }
 export interface Plan {
-  needsExamDate: boolean; examPassed: boolean; examDate: string | null
+  needsExamDate: boolean; examPassed: boolean
+  exam: Exam | null // the next one: the daily target works towards it
+  laterExams: (Exam & { daysLeft: number })[] // the others still to come, an exam of today first
   daysLeft: number; studyDaysLeft: number; remainingTopics: number
   dailyTarget: number; doneToday: number; today: PlanTopic[]
   upcoming: { date: string; count: number }[]
@@ -33,6 +37,7 @@ export interface SubjectProgress {
 export interface Progress { total: number; done: number; percent: number; subjects: SubjectProgress[] }
 
 const found = <T>(item: T | undefined): T => { if (!item) throw new Error(getDict().notFound); return item }
+const byDate = (a: Exam, b: Exam) => a.date.localeCompare(b.date)
 const named = (title: string, max = 300) => found(clean(title, max) || undefined)
 const bookOf = (d: Data, id: number) => found(d.books.find(b => b.id === id))
 const chapterOf = (d: Data, id: number) => found(d.books.flatMap(b => b.chapters).find(c => c.id === id))
@@ -45,6 +50,19 @@ function log(d: Data, topicId: number, active: boolean) {
   if (active) ids.add(topicId); else ids.delete(topicId)
   d.activity[today()] = [...ids]
 }
+
+function mark(d: Data, t: Topic, status: Status) {
+  if (status === 0) { t.readOn = null; t.lastRevisedOn = null }
+  else {
+    t.readOn ??= today()
+    if (status > 1 && status > t.status) t.lastRevisedOn = today()
+  }
+  t.status = status
+  log(d, t.id, status !== 0)
+}
+
+/** What each topic was before its last tick, for as long as the app stays open. */
+const ticked = new Map<number, { to: Status; logged: boolean; before: Pick<Topic, 'status' | 'readOn' | 'lastRevisedOn'> }>()
 
 export const api = {
   parseIndex: async (text: string) => parseIndex(text),
@@ -79,26 +97,48 @@ export const api = {
     Object.assign(topicOf(d, id), { title: named(data.title), notes: clean(data.notes, 4000) || null, link: link || null })
   }),
   deleteTopic: (id: number) => change(d => { topicOf(d, id); for (const c of d.books.flatMap(b => b.chapters)) c.topics = c.topics.filter(t => t.id !== id) }),
-  setStatus: (id: number, status: Status) => change(d => {
-    const t = topicOf(d, id)
-    if (status === 0) { t.readOn = null; t.lastRevisedOn = null }
-    else {
-      t.readOn ??= today()
-      if (status > 1 && status > t.status) t.lastRevisedOn = today()
+  setStatus: (id: number, status: Status) => change(d => { ticked.delete(id); mark(d, topicOf(d, id), status) }),
+  /** Marks a topic with the chosen status. A second tap takes that back, so a slip of the finger costs nothing. */
+  tick: (id: number, status: Status) => change(d => {
+    const t = topicOf(d, id), last = ticked.get(id)
+    ticked.delete(id)
+    if (t.status !== status) {
+      ticked.set(id, { to: status, logged: !!d.activity[today()]?.includes(id), before: { status: t.status, readOn: t.readOn, lastRevisedOn: t.lastRevisedOn } })
+      mark(d, t, status)
+    } else if (last?.to === status) {
+      Object.assign(t, last.before)
+      log(d, id, last.logged)
+    } else { // ticked on an earlier visit: one step back
+      t.status = (status - 1) as Status
+      if (t.status < 2) t.lastRevisedOn = null
+      if (t.status === 0) t.readOn = null
+      log(d, id, t.status !== 0 && t.readOn === today())
     }
-    t.status = status
-    log(d, id, status !== 0)
   }),
   /** Studied -> revision 1 -> revision 2 */
   revise: (id: number) => change(d => {
+    ticked.delete(id)
     const t = topicOf(d, id)
     if (t.status === 1 || t.status === 2) t.status++
     t.lastRevisedOn = today()
     log(d, id, true)
   }),
   progress: () => read(d => subjectProgress(d.books)),
-  settings: () => read(d => ({ ...d.settings })),
-  saveSettings: (s: Settings) => change(d => { d.settings = { examDate: s.examDate, revisionBufferDays: Math.min(365, Math.max(0, s.revisionBufferDays)) } }),
+  settings: () => read(d => structuredClone(d.settings)),
+  /** Adds an exam, or changes the one with this id. */
+  saveExam: (id: number | null, name: string, date: string) => change(d => {
+    const s = d.settings, data = { name: named(name, 100), date }
+    if (id === null) s.exams.push({ id: d.nextId++, ...data })
+    else Object.assign(found(s.exams.find(e => e.id === id)), data)
+    s.exams.sort(byDate)
+    s.examDate = (nextExam(s.exams, today()) ?? s.exams.at(-1))?.date ?? null
+  }),
+  deleteExam: (id: number) => change(d => {
+    const s = d.settings
+    s.exams = s.exams.filter(e => e.id !== id)
+    s.examDate = (nextExam(s.exams, today()) ?? s.exams.at(-1))?.date ?? null
+  }),
+  saveRevisionDays: (n: number) => change(d => { d.settings.revisionBufferDays = Math.min(365, Math.max(0, n)) }),
   plan: () => read(d => buildPlan(d.books, d.settings, today())),
   revisions: (days = 0) => read(d => dueRevisions(d.books, today(), days)),
 }

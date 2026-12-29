@@ -1,6 +1,6 @@
 // The daily plan, revision list and progress. Nothing here is stored: it is worked out from the
 // current state every time, so a missed day is spread over the remaining days by itself.
-import type { Book, Plan, Progress, RevisionDue, Settings, Topic } from './api'
+import type { Book, Exam, Plan, Progress, RevisionDue, Settings, Topic } from './api'
 import { addDays, dayNumber } from './day.ts'
 
 const REVISION_DAYS = [1, 7, 30]
@@ -26,13 +26,18 @@ function interleave(topics: Placed[]): Placed[] {
   return Array.from({ length: longest }, (_, i) => queues.flatMap(q => q[i] ?? [])).flat()
 }
 
-export function buildPlan(books: Book[], settings: Settings, today: string): Plan {
-  const exam = settings.examDate
-  const none = { daysLeft: 0, studyDaysLeft: 0, remainingTopics: 0, dailyTarget: 0, doneToday: 0, today: [], upcoming: [] }
-  if (!exam) return { needsExamDate: true, examPassed: false, examDate: null, ...none }
+/** The first exam after today; the exam day itself is not a study day. */
+export const nextExam = (exams: Exam[], today: string): Exam | null =>
+  exams.filter(e => e.date > today).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null
 
-  const daysLeft = dayNumber(exam) - dayNumber(today) // the exam day itself is not a study day
-  if (daysLeft <= 0) return { ...none, needsExamDate: false, examPassed: true, examDate: exam, daysLeft }
+export function buildPlan(books: Book[], settings: Settings, today: string): Plan {
+  const exam = nextExam(settings.exams, today)
+  const laterExams = settings.exams.filter(e => e.date >= today && e.id !== exam?.id)
+    .sort((a, b) => a.date.localeCompare(b.date)).map(e => ({ ...e, daysLeft: dayNumber(e.date) - dayNumber(today) }))
+  const none = { daysLeft: 0, studyDaysLeft: 0, remainingTopics: 0, dailyTarget: 0, doneToday: 0, today: [], upcoming: [] }
+  if (!exam) return { needsExamDate: !settings.exams.length, examPassed: settings.exams.length > 0, exam, laterExams, ...none }
+
+  const daysLeft = dayNumber(exam.date) - dayNumber(today)
 
   const studyDays = Math.max(1, daysLeft - Math.max(0, settings.revisionBufferDays))
   const all = place(books)
@@ -52,7 +57,7 @@ export function buildPlan(books: Book[], settings: Settings, today: string): Pla
   }
 
   return {
-    needsExamDate: false, examPassed: false, examDate: exam, daysLeft, studyDaysLeft: studyDays,
+    needsExamDate: false, examPassed: false, exam, laterExams, daysLeft, studyDaysLeft: studyDays,
     remainingTopics: remaining.length, dailyTarget: target, doneToday: doneToday.length,
     today: [...doneToday, ...pending].map(({ topic, chapter, book }) =>
       ({ id: topic.id, title: topic.title, chapter, book: book.title, subject: book.subject, status: topic.status })),

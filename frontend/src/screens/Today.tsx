@@ -45,15 +45,20 @@ export default function Today({ goSettings, goBooks }: { goSettings: () => void;
     </>
   )
 
-  const rightHead = hasTopics && (
+  const top = hasTopics && planned && (
     <>
-      {planned && <p className="figure"><strong>{plan.daysLeft}</strong> {t.daysToExam(plan.daysLeft)}</p>}
-      <h2>{t.revisionsDue}</h2>
+      <p className="figure"><strong>{plan.daysLeft}</strong> <span>{t.daysToExam(plan.daysLeft, plan.exam?.name ?? '')}</span></p>
+      {plan.laterExams.length > 0 && (
+        <ul className="later-exams">
+          {plan.laterExams.slice(0, 3).map(e => <li key={e.id}><span>{e.name || t.exam}</span><b>{t.inDays(e.daysLeft)}</b></li>)}
+        </ul>
+      )}
     </>
   )
   const right = hasTopics && (
     <>
-      <section>
+      <section className="stack tight">
+        <h2>{t.revisionsDue}</h2>
         {revs.length === 0 ? <p className="muted">{t.noRevisions}</p> : (
           <ul className="list">
             {revs.map(r => (
@@ -68,5 +73,5 @@ export default function Today({ goSettings, goBooks }: { goSettings: () => void;
     </>
   )
 
-  return <Spread title={t.tabToday} aside={date} left={<>{left}{err && <p className="late" role="alert">{err}</p>}</>} rightHead={rightHead} right={right} />
+  return <Spread title={t.tabToday} aside={date} left={<>{left}{err && <p className="late" role="alert">{err}</p>}</>} top={top} right={right} />
 }

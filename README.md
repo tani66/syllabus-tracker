@@ -85,10 +85,10 @@ Keep the same web address afterwards: a browser stores data per address, so on a
 - Topics from different books are mixed round-robin, so each day covers several subjects.
 - Topics come up under "Revise today" 1, 7 and 30 days after a topic is first marked "Studied".
 
-## The book interface
+## The interface
 
-- The front page is the closed book with a 3D student on its cover; he looks slowly down and up and keeps writing, by himself. On an upright phone he also sits behind the open book, in the space above it.
-- Left page = your lists, right page = details and forms. The head of each page and the button of a form stay put; only the content between them scrolls. A phone shows the same open book with both pages; a topic or a new book opens as a wider sheet on top, and a swipe turns to the next section.
+- The front page is a closed book with a student on its cover; he looks slowly down and up and keeps writing. "Open book" swings the cover away and the app fills the screen.
+- Inside it is a plain app: a fixed header, one scroll, and the sections at the bottom (phone) or on the left (wide window). On a phone a topic and a new book open as a page of their own; a swipe goes to the next section.
 - The light / dark choice is saved on the device; the first visit follows the system setting.
 - The streak and study calendar combine a daily log with the dates on the topics.
 
