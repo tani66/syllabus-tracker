@@ -19,3 +19,6 @@ createRoot(document.getElementById('root')!).render(
     </LangProvider>
   </StrictMode>,
 )
+
+// opens without internet from the second visit on
+if (import.meta.env.PROD && 'serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})

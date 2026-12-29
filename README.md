@@ -15,7 +15,7 @@ Study tracker for government exams (MPPSC, UPSC, SSC). Built only with free tool
 | 2 | (2) Master list: merge the same topic across books | later |
 | 3 | (3) Match with the official syllabus, show gaps | later |
 | 4 | (7) Previous-year-paper priority | later |
-| 5 | Login and sync between devices, offline start, Play Store release | later |
+| 5 | Login and sync between devices, Play Store release | later |
 
 ## Free tools used
 
@@ -58,6 +58,12 @@ Keep the same web address afterwards: a browser stores data per address, so on a
 - Everything is saved by itself; the app shows no backup buttons (removed at the owner's request). The code to write and read a backup file is still in `src/backup.ts`, not connected to any screen.
 - Data is lost only if the student clears the browser's site data or loses the phone; it cannot be brought back then. On iPhone, Safari may also clear a website that was not opened for 7 days, unless it was added to the Home Screen.
 - `backend/` is the earlier .NET + SQLite version. The app no longer needs it. If it is running, a device that used it copies its old data over once.
+
+## Install on a phone, and offline
+
+- Android: open the site in Chrome, then the menu > **Install app** / **Add to Home screen**. iPhone: Safari > Share > **Add to Home Screen**.
+- `src/sw.js` keeps the app's files on the device, so it opens without internet after the first visit. Reading an index photo still needs internet.
+- A new version is loaded on the next opening with internet.
 
 ## Android APK (free)
 
